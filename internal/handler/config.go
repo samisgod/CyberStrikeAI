@@ -2341,7 +2341,13 @@ func (h *ConfigHandler) saveConfig() error {
 
 	updateProxyConfig(root, h.config.Proxy)
 	updateAgentConfig(root, h.config.Agent)
-	updateAgentRuntimeConfig(root, h.config.AgentRuntime)
+	// Runtime paths were resolved against this installation at startup. Persist
+	// them relative to config.yaml so copying or renaming the portable package
+	// does not leave stale absolute paths behind.
+	runtimeConfig := h.config.AgentRuntime
+	runtimeConfig.NodePath = config.PortableConfigPath(h.configPath, runtimeConfig.NodePath)
+	runtimeConfig.WorkerPath = config.PortableConfigPath(h.configPath, runtimeConfig.WorkerPath)
+	updateAgentRuntimeConfig(root, runtimeConfig)
 	updateMCPConfig(root, h.config.MCP)
 	if err := updateAIConfig(root, h.config.AI); err != nil {
 		return err

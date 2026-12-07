@@ -328,6 +328,62 @@ func executableDir() string {
 	return ""
 }
 
+func regularFile(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && !st.IsDir()
+}
+
+// rebaseBundledRuntime re-roots a bundled runtime binary path onto the current
+// installation. A copied or renamed portable package keeps the old absolute
+// path in config.yaml; the matching binary beside the current config directory
+// is the interpreter the package actually ships.
+func rebaseBundledRuntime(configDir, path, dirName, binaryName string) string {
+	if strings.TrimSpace(configDir) == "" || strings.TrimSpace(path) == "" {
+		return ""
+	}
+	if !strings.EqualFold(filepath.Base(filepath.Dir(path)), dirName) ||
+		!strings.EqualFold(filepath.Base(path), binaryName) {
+		return ""
+	}
+	candidate := filepath.Join(configDir, dirName, binaryName)
+	if regularFile(candidate) {
+		return candidate
+	}
+	return ""
+}
+
+// PortableConfigPath converts an absolute path that points inside the current
+// installation back into a path relative to the config directory. Portable
+// packages resolve bundled runtime paths at startup; writing the resolved
+// absolute path back to config.yaml would break the package when it is copied
+// or renamed. Paths outside the installation are returned unchanged.
+func PortableConfigPath(configPath, value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" || !filepath.IsAbs(value) {
+		return value
+	}
+	configDir := filepath.Dir(configPath)
+	if configDir == "" || configDir == "." {
+		return value
+	}
+	if abs, err := filepath.Abs(configDir); err == nil {
+		configDir = abs
+	}
+	rel, err := filepath.Rel(configDir, filepath.Clean(value))
+	if err != nil {
+		return value
+	}
+	if rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return value
+	}
+	// A bare file name directly in the config directory is not treated as
+	// config-relative on load (it could be a PATH lookup), so keep it absolute.
+	if !strings.ContainsAny(rel, `/\`) {
+		return value
+	}
+	return rel
+}
+
 // applyPortableDefaults fills the Windows-only runtime paths that live beside
 // config.yaml. Explicit config values win; only empty/default values are
 // auto-detected.
@@ -350,6 +406,15 @@ func applyPortableDefaults(cfg *Config, configPath string) {
 			pythonPath = bundled
 		}
 	}
+	if filepath.IsAbs(pythonPath) && !regularFile(pythonPath) {
+		// The package was copied or its directory was renamed: the stored
+		// absolute path is stale. Use the bundled interpreter instead.
+		if repaired := rebaseBundledRuntime(configDir, pythonPath, "python", "python.exe"); repaired != "" {
+			pythonPath = repaired
+		} else if bundled := PortablePythonPath(); bundled != "" && !strings.EqualFold(bundled, pythonPath) {
+			pythonPath = bundled
+		}
+	}
 	cfg.Security.PythonPath = pythonPath
 
 	nodePath := strings.TrimSpace(expandEnvVar(cfg.AgentRuntime.NodePath))
@@ -362,6 +427,13 @@ func applyPortableDefaults(cfg *Config, configPath string) {
 		}
 	} else if !filepath.IsAbs(nodePath) && strings.ContainsAny(nodePath, `/\`) {
 		nodePath = filepath.Join(configDir, nodePath)
+	}
+	if filepath.IsAbs(nodePath) && !regularFile(nodePath) {
+		if repaired := rebaseBundledRuntime(configDir, nodePath, "node", "node.exe"); repaired != "" {
+			nodePath = repaired
+		} else if bundled := PortableNodePath(); bundled != "" && !strings.EqualFold(bundled, nodePath) {
+			nodePath = bundled
+		}
 	}
 	cfg.AgentRuntime.NodePath = nodePath
 

@@ -31,6 +31,70 @@ func writeFixtureFile(t *testing.T, path string) {
 	}
 }
 
+func TestApplyPortableDefaultsRepairsRenamedInstall(t *testing.T) {
+	snapshotPortableEnv(t)
+	t.Setenv("CYBERSTRIKE_NODE", "")
+	t.Setenv("CYBERSTRIKE_PYTHON", "")
+	root := t.TempDir()
+	node := filepath.Join(root, "node", "node.exe")
+	python := filepath.Join(root, "python", "python.exe")
+	writeFixtureFile(t, node)
+	writeFixtureFile(t, python)
+
+	staleRoot := filepath.Join(t.TempDir(), "old-install")
+	cfg := &Config{}
+	cfg.AgentRuntime.NodePath = filepath.Join(staleRoot, "node", "node.exe")
+	cfg.Security.PythonPath = filepath.Join(staleRoot, "python", "python.exe")
+
+	applyPortableDefaults(cfg, filepath.Join(root, "config.yaml"))
+
+	if cfg.AgentRuntime.NodePath != node {
+		t.Fatalf("stale node path was not repaired: %q, want %q", cfg.AgentRuntime.NodePath, node)
+	}
+	if cfg.Security.PythonPath != python {
+		t.Fatalf("stale python path was not repaired: %q, want %q", cfg.Security.PythonPath, python)
+	}
+}
+
+func TestApplyPortableDefaultsResolvesRelativeNodePath(t *testing.T) {
+	snapshotPortableEnv(t)
+	root := t.TempDir()
+	node := filepath.Join(root, "node", "node.exe")
+	writeFixtureFile(t, node)
+
+	cfg := &Config{}
+	cfg.AgentRuntime.NodePath = filepath.Join("node", "node.exe")
+
+	applyPortableDefaults(cfg, filepath.Join(root, "config.yaml"))
+
+	if cfg.AgentRuntime.NodePath != node {
+		t.Fatalf("relative node path = %q, want %q", cfg.AgentRuntime.NodePath, node)
+	}
+}
+
+func TestPortableConfigPathKeepsInstalledPathsRelocatable(t *testing.T) {
+	root := t.TempDir()
+	configPath := filepath.Join(root, "config.yaml")
+
+	if got := PortableConfigPath(configPath, filepath.Join(root, "node", "node.exe")); got != filepath.Join("node", "node.exe") {
+		t.Fatalf("node path = %q", got)
+	}
+	if got := PortableConfigPath(configPath, filepath.Join(root, "runtime", "pi", "dist", "worker.js")); got != filepath.Join("runtime", "pi", "dist", "worker.js") {
+		t.Fatalf("worker path = %q", got)
+	}
+	if got := PortableConfigPath(configPath, "node"); got != "node" {
+		t.Fatalf("sentinel path changed: %q", got)
+	}
+	outside := filepath.Join(t.TempDir(), "custom", "node.exe")
+	if got := PortableConfigPath(configPath, outside); got != outside {
+		t.Fatalf("external path changed: %q, want %q", got, outside)
+	}
+	direct := filepath.Join(root, "node.exe")
+	if got := PortableConfigPath(configPath, direct); got != direct {
+		t.Fatalf("bare file in config dir changed: %q, want %q", got, direct)
+	}
+}
+
 func TestPreparePortableEnvPrefersBundledRuntime(t *testing.T) {
 	snapshotPortableEnv(t)
 	root := t.TempDir()

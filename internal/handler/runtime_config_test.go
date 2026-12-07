@@ -100,6 +100,38 @@ func TestDeleteTurnRejectsRunningConversation(t *testing.T) {
 	}
 }
 
+func TestSaveConfigPersistsRelocatableRuntimePaths(t *testing.T) {
+	root := t.TempDir()
+	configPath := filepath.Join(root, "config.yaml")
+	if err := os.WriteFile(configPath, []byte("agent_runtime:\n  engine: pi\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{}
+	cfg.AgentRuntime.Engine = "pi"
+	cfg.AgentRuntime.NodePath = filepath.Join(root, "node", "node.exe")
+	cfg.AgentRuntime.WorkerPath = filepath.Join(root, "runtime", "pi", "dist", "worker.js")
+	h := &ConfigHandler{config: cfg, logger: zap.NewNop(), configPath: configPath}
+
+	if err := h.saveConfig(); err != nil {
+		t.Fatal(err)
+	}
+
+	raw, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved config.Config
+	if err := yaml.Unmarshal(raw, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := saved.AgentRuntime.NodePath, filepath.Join("node", "node.exe"); got != want {
+		t.Fatalf("node_path saved as %q, want %q", got, want)
+	}
+	if got, want := saved.AgentRuntime.WorkerPath, filepath.Join("runtime", "pi", "dist", "worker.js"); got != want {
+		t.Fatalf("worker_path saved as %q, want %q", got, want)
+	}
+}
+
 func TestPiRuntimeSettingsSurviveSaveAndPartialUpdate(t *testing.T) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(`
