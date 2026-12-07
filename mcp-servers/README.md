@@ -39,6 +39,21 @@ Add the server to Cursor’s MCP config (e.g. **Settings → Tools & MCP → Add
 
 Replace the paths with your actual paths. Cursor will spawn the process and talk MCP over stdio.
 
+For the Windows portable directory, prefer `${CYBERSTRIKE_ROOT}` (`run.cmd` sets it automatically):
+
+```json
+{
+  "mcpServers": {
+    "reverse-shell": {
+      "command": "${CYBERSTRIKE_ROOT}/python/python.exe",
+      "args": ["${CYBERSTRIKE_ROOT}/mcp-servers/reverse_shell/mcp_reverse_shell.py"]
+    }
+  }
+}
+```
+
+The same `${CYBERSTRIKE_ROOT}` form works in CyberStrikeAI's **External MCP** page; external MCP config expands `${VAR}`.
+
 ### VS Code (MCP extension) / Claude Code / other clients
 
 Configure the client to run the server via **stdio**: set the **command** to your Python executable and **args** to the script path (see each server’s README). The client will launch the process and communicate over stdin/stdout. Refer to your client’s docs for where to put the config (e.g. `.mcp.json`, `~/.claude.json`, or the extension’s settings).
@@ -47,3 +62,4 @@ Configure the client to run the server via **stdio**: set the **command** to you
 
 - Python 3.10+ for Python-based servers.
 - Use the project’s `venv` when possible: e.g. `venv/bin/python3` and the script under `mcp-servers/`.
+- The Windows portable build uses `python\python.exe` directly (no venv); `run.cmd` sets `CYBERSTRIKE_ROOT` and prepends `python\` and `python\Scripts\` to PATH.

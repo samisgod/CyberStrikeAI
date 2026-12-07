@@ -2,6 +2,15 @@
 
 set -euo pipefail
 
+# Windows: use run.cmd / build-windows.cmd. This script expects a POSIX host
+# and would otherwise invoke the Microsoft Store python3 alias from Git Bash.
+case "$(uname -s 2>/dev/null || true)" in
+    MINGW*|MSYS*|CYGWIN*)
+        echo "Windows detected: use run.cmd (portable) instead of run.sh." >&2
+        exit 1
+        ;;
+esac
+
 # CyberStrikeAI one-click deploy and start script
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT_DIR"

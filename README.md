@@ -58,6 +58,8 @@ CyberStrikeAI is an open-source cybersecurity agent workbench built with **Go + 
 
 You also need a model channel that supports tool calling, plus the local security tools or external MCP servers required by your tasks. The repository includes tool recipes, **not preinstalled third-party security binaries**. By default, `run.sh` configures temporary Go and PyPI mirrors for faster setup; set `GOPROXY` and `PIP_INDEX_URL` in your environment to override them.
 
+> **Native Windows portable run (no WSL)**: see [WINDOWS.md](WINDOWS.md). The portable directory already contains `python\` and `node\`; run `build-windows.cmd`, then `run.cmd --http`. `config.yaml`, `data\`, and `log\` stay beside the executable; no system Python venv or C compiler is required.
+
 ### 2. Clone and start
 
 Run the following commands in Bash on macOS or Linux:

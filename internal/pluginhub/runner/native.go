@@ -203,7 +203,26 @@ func (n *Native) buildGit(ctx context.Context, spec Spec, d manifest.Distributio
 	return nil
 }
 
+func resolveBuildProgram(program string) string {
+	if runtime.GOOS != "windows" {
+		return program
+	}
+	switch strings.ToLower(program) {
+	case "python3", "python3.exe":
+		if path := strings.TrimSpace(os.Getenv("CYBERSTRIKE_PYTHON")); path != "" {
+			if st, err := os.Stat(path); err == nil && !st.IsDir() {
+				return path
+			}
+		}
+		// Never resolve the Microsoft Store python3 alias.
+		return "python"
+	default:
+		return program
+	}
+}
+
 func runBuild(ctx context.Context, group processguard.Group, spec Spec, dir string, env []string, program string, args []string) error {
+	program = resolveBuildProgram(program)
 	path, err := exec.LookPath(program)
 	if err != nil {
 		return fmt.Errorf("approved build program %s unavailable", program)

@@ -14,7 +14,9 @@ func declarationFixture(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(raw)
+	// Keep the string-based fixture edits below independent of Git's CRLF
+	// checkout on Windows.
+	return strings.ReplaceAll(string(raw), "\r\n", "\n")
 }
 
 func TestPluginManifestDeclaration(t *testing.T) {

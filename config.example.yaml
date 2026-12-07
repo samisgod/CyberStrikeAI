@@ -209,10 +209,11 @@ shodan:
 # Agent 配置
 # 达到最大迭代次数时，AI 会自动总结测试结果
 # Pi runtime (Node.js >=22.19). Build with: bash scripts/build-pi-runtime.sh
+# Windows 便携包可把 Node 放在程序目录 node\ 下；node_path 留空或 node 时自动检测 node\node.exe。
 agent_runtime:
   engine: pi # Pi is the only agent runtime
   node_path: node
-  worker_path: "" # empty: use the source-addressed runtime bundle
+  worker_path: "" # empty: use the source-addressed runtime bundle; 可填相对配置目录的路径
   session_dir: data/pi-sessions
 
 agent:
@@ -447,6 +448,11 @@ security:
     memory_max_bytes: 2147483648
     cpu_quota_micros: 0 # 0=no CPU cap; 100000=one core (100 ms period)
   tools_dir: tools # 工具配置文件目录（相对于配置文件所在目录）
+  # Windows 便携 Python 解释器路径。留空时自动使用程序目录下 python\python.exe；
+  # 也可填绝对路径，或相对配置文件目录的路径。
+  # 所有 command: python3 / python 的工具配方会自动映射到该解释器；
+  # Windows 上不会调用系统 python3（通常是 Microsoft Store 别名），shell 中请使用 python。
+  python_path: ""
   # 工具描述模式：加载 tools 下工具时，暴露给 AI/API 使用的描述来源
   #   short - 优先使用 short_description（简短描述，省 token），为空时用 description
   #   full  - 使用 description（详细描述）

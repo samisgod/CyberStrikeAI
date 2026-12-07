@@ -183,6 +183,7 @@ func New(cfg *config.Config, log *logger.Logger, configPath, updateActivation st
 
 	// 创建安全工具执行器
 	executor := security.NewExecutor(&cfg.Security, mcpServer, log.Logger)
+	executor.SetPortableRoot(filepath.Dir(configPath))
 	executor.SetProxyConfig(cfg.Proxy)
 	executor.SetShellNoOutputTimeoutSeconds(cfg.Agent.ShellNoOutputTimeoutSeconds)
 	executor.SetToolOutputMaxBytes(cfg.MultiAgent.Runtime.ReductionMaxLengthForTruncEffective())

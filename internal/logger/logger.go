@@ -1,6 +1,7 @@
 package logger
 
 import (
+	"io"
 	"os"
 
 	"go.uber.org/zap"
@@ -9,6 +10,7 @@ import (
 
 type Logger struct {
 	*zap.Logger
+	closer io.Closer
 }
 
 func New(level, output string, diagnostics ...DiagnosticOptions) *Logger {
@@ -32,6 +34,7 @@ func New(level, output string, diagnostics ...DiagnosticOptions) *Logger {
 	config.EncoderConfig.EncodeTime = zapcore.ISO8601TimeEncoder
 
 	var writeSyncer zapcore.WriteSyncer
+	var closer io.Closer
 	if output == "stdout" {
 		writeSyncer = zapcore.AddSync(os.Stdout)
 	} else if output == "stderr" {
@@ -42,6 +45,7 @@ func New(level, output string, diagnostics ...DiagnosticOptions) *Logger {
 			writeSyncer = zapcore.AddSync(os.Stdout)
 		} else {
 			writeSyncer = zapcore.AddSync(file)
+			closer = file
 		}
 	}
 
@@ -65,7 +69,21 @@ func New(level, output string, diagnostics ...DiagnosticOptions) *Logger {
 
 	logger := zap.New(core, zap.AddCaller(), zap.AddStacktrace(zapcore.ErrorLevel))
 
-	return &Logger{Logger: logger}
+	return &Logger{Logger: logger, closer: closer}
+}
+
+// Close flushes pending records and closes the primary log file. Windows does
+// not allow deleting a file while a handle is open, so tests and shutdown paths
+// must release it explicitly.
+func (l *Logger) Close() error {
+	if l == nil {
+		return nil
+	}
+	_ = l.Logger.Sync()
+	if l.closer != nil {
+		return l.closer.Close()
+	}
+	return nil
 }
 
 func (l *Logger) Fatal(msg string, fields ...interface{}) {

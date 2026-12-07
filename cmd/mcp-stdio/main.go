@@ -9,16 +9,29 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"go.uber.org/zap"
 )
 
 func main() {
-	var configPath = flag.String("config", "config.yaml", "配置文件路径")
+	var configPath = flag.String("config", "", "配置文件路径（默认：程序目录下 config.yaml）")
 	flag.Parse()
 
+	cp, err := config.ResolveConfigPath(*configPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "解析配置文件路径失败: %v\n", err)
+		os.Exit(1)
+	}
+	configDir := filepath.Dir(cp)
+	config.PreparePortableEnv(configDir)
+	if err := os.Chdir(configDir); err != nil {
+		fmt.Fprintf(os.Stderr, "进入配置目录失败: %v\n", err)
+		os.Exit(1)
+	}
+
 	// 加载配置
-	cfg, err := config.Load(*configPath)
+	cfg, err := config.Load(cp)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "加载配置失败: %v\n", err)
 		os.Exit(1)
@@ -30,7 +43,7 @@ func main() {
 		Disabled:      cfg.Log.DiagnosticDisabled,
 		RetentionDays: cfg.Log.DiagnosticRetentionDays,
 	})
-	defer log.Sync()
+	defer log.Close()
 
 	// 创建MCP服务器
 	mcpServer := mcp.NewServer(log.Logger)
@@ -43,6 +56,7 @@ func main() {
 
 	// 创建安全工具执行器
 	executor := security.NewExecutor(&cfg.Security, mcpServer, log.Logger)
+	executor.SetPortableRoot(configDir)
 
 	// 注册工具
 	executor.RegisterTools(mcpServer)

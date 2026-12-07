@@ -310,7 +310,7 @@ type graphQuery interface {
 }
 
 func readGraph(db graphQuery, id string) ([]Node, []Edge, error) {
-	rows, err := db.Query(`SELECT id,step_id,kind,state,title,substr(body,1,600),source,updated_round,updated_at FROM deep_assessment_nodes WHERE task_id=? ORDER BY updated_at DESC,id`, id)
+	rows, err := db.Query(`SELECT id,step_id,kind,state,title,substr(body,1,600),source,updated_round,updated_at FROM deep_assessment_nodes WHERE task_id=? ORDER BY updated_at DESC,rowid DESC,id`, id)
 	if err != nil {
 		return nil, nil, err
 	}

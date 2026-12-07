@@ -1,16 +1,20 @@
 name: "exec"
-command: "sh"
-args: ["-c"]
+# 实际由 Executor 特殊处理；Windows 默认 cmd.exe，Unix 默认 sh。
+command: "internal:exec"
 enabled: true
 # 简短描述（用于工具列表，减少token消耗）
-short_description: "系统命令执行工具，用于执行Shell命令和系统操作（谨慎使用）"
+short_description: "系统命令执行工具，用于执行 Shell 命令和系统操作（谨慎使用）"
 # 工具详细描述
 description: |
-  系统命令执行工具，用于执行Shell命令和系统操作。
+  系统命令执行工具，用于执行 Shell 命令和系统操作。
+
+  **平台默认：**
+  - Windows：`cmd.exe /d /s /c`（也可显式指定 `powershell` / `pwsh`）
+  - Linux/macOS：`sh -c`（也可显式指定 `bash`）
 
   **主要功能：**
-  - 执行任意Shell命令
-  - 支持bash、sh等shell
+  - 执行任意 Shell 命令
+  - 支持 Windows cmd/PowerShell 与 Unix sh/bash
   - 可以指定工作目录
   - 返回命令执行结果
 
@@ -57,24 +61,19 @@ parameters:
   - name: "shell"
     type: "string"
     description: |
-      使用的Shell类型，默认为sh。
+      使用的 Shell 类型；留空使用平台默认（Windows: cmd，Unix: sh）。
 
       **可选值：**
-      - sh: 标准Shell（默认）
-      - bash: Bash Shell
-      - zsh: Z Shell
-      - 其他系统可用的shell
-
-      **示例值：**
-      - "sh" (默认)
-      - "bash"
-      - "zsh"
+      - 留空: 平台默认
+      - Windows: cmd、powershell、pwsh
+      - Unix: sh、bash、zsh
+      - 其他系统可用的 shell
 
       **注意事项：**
-      - 确保指定的shell在系统中可用
-      - 不同shell的命令语法可能略有差异
+      - 确保指定的 shell 在系统中可用
+      - 不同 shell 的命令语法可能略有差异
     required: false
-    default: "sh"
+    default: ""
   - name: "workdir"
     type: "string"
     description: |

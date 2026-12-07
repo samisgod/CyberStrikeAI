@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Windows: use run.cmd / cyberstrike-ai.exe -update. This script expects a
+# POSIX host and would otherwise invoke the Microsoft Store python3 alias.
+case "$(uname -s 2>/dev/null || true)" in
+    MINGW*|MSYS*|CYGWIN*)
+        echo "Windows detected: use run.cmd or cyberstrike-ai.exe -update instead of upgrade.sh." >&2
+        exit 1
+        ;;
+esac
+
 # CyberStrikeAI upgrade entry point.
 #
 # Two installation kinds, decided at runtime from this directory itself:

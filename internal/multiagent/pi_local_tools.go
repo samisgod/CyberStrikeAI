@@ -14,9 +14,9 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -62,6 +62,10 @@ func (r *piRun) piLocalCatalog(ctx context.Context) ([]agentruntime.Tool, map[st
 		}
 	}
 	if r.cfg.MultiAgent.Skills.FilesystemToolsEffective() && !localToolPermissionDenied(ctx, "execute") {
+		execDesc := "Execute a shell command in the host task context with bounded output and process-tree cancellation"
+		if runtime.GOOS == "windows" {
+			execDesc += " (Windows: cmd.exe; call powershell explicitly for PowerShell)"
+		}
 		for _, t := range []agentruntime.Tool{
 			{Name: "read_file", Description: "Read a text file with 1-based line offset/limit pagination, or return a supported image (png/jpeg/gif/webp) for vision models", Parameters: piToolSchema(map[string]any{"path": str, "offset": map[string]any{"type": "integer", "minimum": 1}, "limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 2000}}, "path")},
 			{Name: "write_file", Description: "Write UTF-8 text to a file, creating parent directories as needed", Parameters: piToolSchema(map[string]any{"path": str, "content": str}, "path", "content")},
@@ -69,7 +73,7 @@ func (r *piRun) piLocalCatalog(ctx context.Context) ([]agentruntime.Tool, map[st
 			{Name: "ls", Description: "List directory entries", Parameters: piToolSchema(map[string]any{"path": str}, "path")},
 			{Name: "glob", Description: "Find files recursively by glob; supports filename patterns and path patterns with ** and subdirectory wildcards", Parameters: piToolSchema(map[string]any{"path": str, "pattern": str}, "path", "pattern")},
 			{Name: "grep", Description: "Search UTF-8 files recursively with a regular expression; skips binary files and truncates long lines", Parameters: piToolSchema(map[string]any{"path": str, "pattern": str, "include": str}, "path", "pattern")},
-			{Name: "execute", Description: "Execute a shell command in the host task context with bounded output and process-tree cancellation", Parameters: piToolSchema(map[string]any{"command": str, "cwd": str}, "command")},
+			{Name: "execute", Description: execDesc, Parameters: piToolSchema(map[string]any{"command": str, "cwd": str}, "command")},
 		} {
 			tools = append(tools, t)
 			names[t.Name] = true
@@ -180,8 +184,8 @@ func (r *piRun) executePiLocal(ctx context.Context, call agentruntime.ToolCall) 
 			registry.RegisterActiveAgentExecute(r.conversationID, cancel)
 			defer registry.UnregisterActiveAgentExecute(r.conversationID)
 		}
-		cmd := exec.CommandContext(execCtx, "/bin/sh", "-c", arg("command"))
-		cmd.Dir = arg("cwd")
+		command := security.RewritePython3Command(arg("command"))
+		cmd := security.NewShellCommandContext(execCtx, "", command, arg("cwd"))
 		security.ConfigureShellCmdForAgentExecute(cmd)
 		output := &piBoundedOutput{}
 		output.lastWrite.Store(time.Now().UnixNano())

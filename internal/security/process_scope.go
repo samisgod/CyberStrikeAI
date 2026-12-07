@@ -235,8 +235,7 @@ func StartManagedBackground(ctx context.Context, shell, command, dir string) (*S
 	if ProcessScopeFromContext(ctx) == nil {
 		return nil, ErrBackgroundNeedsTask
 	}
-	cmd := exec.Command(shell, "-c", PrepareShellCommandForExecute(command))
-	cmd.Dir = dir
+	cmd := NewShellCommand(shell, PrepareShellCommandForExecute(command), dir)
 	ConfigureShellCmdForAgentExecute(cmd)
 	// Nil output streams use /dev/null; background output cannot hold tool pipes.
 	session, err := StartShellSessionContext(ctx, cmd)

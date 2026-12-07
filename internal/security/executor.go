@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -41,15 +42,18 @@ type Executor struct {
 	shellNoOutputTimeoutSec int // execute/exec 无新输出空闲秒数；0=默认 300；-1=关闭（见 SetShellNoOutputTimeoutSeconds）
 	toolOutputMaxBytes      int
 	spillRootDir            string
+	pythonPath              string
+	portableRoot            string
 }
 
 // NewExecutor 创建新的执行器
 func NewExecutor(cfg *config.SecurityConfig, mcpServer *mcp.Server, logger *zap.Logger) *Executor {
 	executor := &Executor{
-		config:    cfg,
-		toolIndex: make(map[string]*config.ToolConfig),
-		mcpServer: mcpServer,
-		logger:    logger,
+		config:     cfg,
+		toolIndex:  make(map[string]*config.ToolConfig),
+		mcpServer:  mcpServer,
+		logger:     logger,
+		pythonPath: strings.TrimSpace(cfg.PythonPath),
 	}
 	// 构建工具索引
 	executor.buildToolIndex()
@@ -72,6 +76,69 @@ func (e *Executor) SetToolOutputMaxBytes(maxBytes int) {
 // exec stdout/stderr when the in-memory bound is exceeded (empty → tmp/reduction).
 func (e *Executor) SetToolOutputSpillRoot(rootDir string) {
 	e.spillRootDir = strings.TrimSpace(rootDir)
+}
+
+// SetPythonPath overrides the interpreter used for python3/python tool
+// recipes and the internal Python tools.
+func (e *Executor) SetPythonPath(path string) {
+	e.pythonPath = strings.TrimSpace(path)
+}
+
+// SetPortableRoot sets the directory that owns data/, tmp/ and the bundled
+// runtimes. It is the config.yaml directory for a portable install.
+func (e *Executor) SetPortableRoot(root string) {
+	e.portableRoot = strings.TrimSpace(root)
+}
+
+// resolveToolCommand maps portable Python aliases to the configured
+// interpreter. Other commands are returned unchanged.
+func (e *Executor) resolveToolCommand(command string) (string, []string) {
+	name := strings.TrimSpace(command)
+	base := strings.ToLower(filepath.Base(name))
+	switch base {
+	case "python3", "python3.exe", "python", "python.exe":
+		if e != nil && strings.TrimSpace(e.pythonPath) != "" {
+			return e.pythonPath, nil
+		}
+		if e != nil && strings.TrimSpace(e.portableRoot) != "" {
+			candidate := filepath.Join(e.portableRoot, "python", "python.exe")
+			if st, err := os.Stat(candidate); err == nil && !st.IsDir() {
+				return candidate, nil
+			}
+		}
+		if candidate := BundledPythonCommand(); candidate != "" {
+			return candidate, nil
+		}
+		if runtime.GOOS == "windows" {
+			// Never fall back to python3: it may be the Microsoft Store alias.
+			return "python", nil
+		}
+		return name, nil
+	case "pip", "pip3", "pip.exe", "pip3.exe":
+		py := ""
+		if e != nil {
+			py = strings.TrimSpace(e.pythonPath)
+			if py == "" && strings.TrimSpace(e.portableRoot) != "" {
+				candidate := filepath.Join(e.portableRoot, "python", "python.exe")
+				if st, err := os.Stat(candidate); err == nil && !st.IsDir() {
+					py = candidate
+				}
+			}
+		}
+		if py == "" {
+			py = BundledPythonCommand()
+		}
+		if py == "" {
+			if runtime.GOOS == "windows" {
+				py = "python"
+			} else {
+				py = "python3"
+			}
+		}
+		return py, []string{"-m", "pip"}
+	default:
+		return name, nil
+	}
 }
 
 func (e *Executor) wrapToolOutputCallback(ctx context.Context, cb ToolOutputCallback) ToolOutputCallback {
@@ -186,8 +253,10 @@ func (e *Executor) ExecuteTool(ctx context.Context, toolName string, args map[st
 	}
 
 	proxySnapshot := e.proxySnapshotForContext(ctx, toolName)
-	// 执行命令
-	cmd := exec.CommandContext(ctx, toolConfig.Command, cmdArgs...)
+	// 执行命令（python3/python 由便携解释器替换）
+	cmdExe, cmdPrefix := e.resolveToolCommand(toolConfig.Command)
+	cmdArgs = append(append([]string{}, cmdPrefix...), cmdArgs...)
+	cmd := exec.CommandContext(ctx, cmdExe, cmdArgs...)
 	applyDefaultTerminalEnv(cmd)
 	applyHTTPProxySnapshot(cmd, proxySnapshot)
 	attachNonInteractiveStdin(cmd)
@@ -209,7 +278,7 @@ func (e *Executor) ExecuteTool(ctx context.Context, toolName string, args map[st
 			e.logger.Info("检测到工具需要 TTY，使用 PTY 重试",
 				zap.String("tool", toolName),
 			)
-			cmd2 := exec.CommandContext(ctx, toolConfig.Command, cmdArgs...)
+			cmd2 := exec.CommandContext(ctx, cmdExe, cmdArgs...)
 			applyDefaultTerminalEnv(cmd2)
 			applyHTTPProxySnapshot(cmd2, proxySnapshot)
 			_ = prepareShellCmdSession(cmd2)
@@ -222,7 +291,7 @@ func (e *Executor) ExecuteTool(ctx context.Context, toolName string, args map[st
 			e.logger.Info("检测到工具需要 TTY，使用 PTY 重试",
 				zap.String("tool", toolName),
 			)
-			cmd2 := exec.CommandContext(ctx, toolConfig.Command, cmdArgs...)
+			cmd2 := exec.CommandContext(ctx, cmdExe, cmdArgs...)
 			applyDefaultTerminalEnv(cmd2)
 			applyHTTPProxySnapshot(cmd2, proxySnapshot)
 			_ = prepareShellCmdSession(cmd2)
@@ -758,6 +827,10 @@ func (e *Executor) formatParamValue(param config.ParameterConfig, value interfac
 // IsBackgroundShellCommand 检测命令是否为完全后台命令（末尾有独立 &，且不在引号内）。
 // command1 & command2 不算完全后台（command2 仍在前台执行）。
 func IsBackgroundShellCommand(command string) bool {
+	// cmd.exe treats '&' as a command separator, not as a job-control operator.
+	if runtime.GOOS == "windows" {
+		return false
+	}
 	command = strings.TrimSpace(command)
 	if command == "" {
 		return false
@@ -809,9 +882,10 @@ func (e *Executor) executeSystemCommand(ctx context.Context, args map[string]int
 	)
 
 	command = PrepareShellCommandForExecute(command)
+	command = RewritePython3Command(command)
 
-	// 获取shell类型（可选，默认为sh）
-	shell := "sh"
+	// 获取shell类型（可选，默认使用平台 shell）
+	shell := DefaultShellName()
 	if s, ok := args["shell"].(string); ok && s != "" {
 		shell = s
 	}
@@ -826,13 +900,7 @@ func (e *Executor) executeSystemCommand(ctx context.Context, args map[string]int
 	isBackground := IsBackgroundShellCommand(command)
 
 	// 构建命令
-	var cmd *exec.Cmd
-	if workDir != "" {
-		cmd = exec.CommandContext(ctx, shell, "-c", command)
-		cmd.Dir = workDir
-	} else {
-		cmd = exec.CommandContext(ctx, shell, "-c", command)
-	}
+	cmd := NewShellCommandContext(ctx, shell, command, workDir)
 	ConfigureShellCmdForAgentExecute(cmd)
 
 	// 执行命令
@@ -862,10 +930,7 @@ func (e *Executor) executeSystemCommand(ctx context.Context, args map[string]int
 		output, err = streamCommandOutput(ctx, cmd, cb, ResolveShellNoOutputTimeoutSeconds(e.shellNoOutputTimeoutSec), e.toolOutputMaxBytes, spill)
 		if err != nil && shouldRetryWithPTY(output) {
 			e.logger.Info("检测到系统命令需要 TTY，使用 PTY 重试")
-			cmd2 := exec.CommandContext(ctx, shell, "-c", command)
-			if workDir != "" {
-				cmd2.Dir = workDir
-			}
+			cmd2 := NewShellCommandContext(ctx, shell, command, workDir)
 			ConfigureShellCmdForAgentExecute(cmd2)
 			output, err = runCommandWithPTY(ctx, cmd2, cb, e.toolOutputMaxBytes, spill)
 		}
@@ -873,10 +938,7 @@ func (e *Executor) executeSystemCommand(ctx context.Context, args map[string]int
 		output, err = combinedOutputCancellableWithLimit(ctx, cmd, e.toolOutputMaxBytes, spill)
 		if err != nil && shouldRetryWithPTY(output) {
 			e.logger.Info("检测到系统命令需要 TTY，使用 PTY 重试")
-			cmd2 := exec.CommandContext(ctx, shell, "-c", command)
-			if workDir != "" {
-				cmd2.Dir = workDir
-			}
+			cmd2 := NewShellCommandContext(ctx, shell, command, workDir)
 			ConfigureShellCmdForAgentExecute(cmd2)
 			output, err = runCommandWithPTY(ctx, cmd2, nil, e.toolOutputMaxBytes, spill)
 		}
@@ -1269,6 +1331,12 @@ func applyDefaultTerminalEnv(cmd *exec.Cmd) {
 	if cmd.Env == nil {
 		cmd.Env = os.Environ()
 	}
+	if runtime.GOOS == "windows" {
+		// POSIX terminal variables confuse Windows tools; keep Python output
+		// deterministic instead.
+		cmd.Env = append(cmd.Env, "PYTHONUTF8=1", "PYTHONIOENCODING=utf-8")
+		return
+	}
 	cmd.Env = ApplyNonInteractivePagerEnv(cmd.Env)
 	// 如果用户已设置 TERM/COLUMNS/LINES，则不覆盖
 	has := func(k string) bool {
@@ -1389,6 +1457,12 @@ func runCommandWithPTY(ctx context.Context, cmd *exec.Cmd, cb ToolOutputCallback
 // executeInternalTool 执行内部工具（不执行外部命令）
 func (e *Executor) executeInternalTool(ctx context.Context, toolName string, command string, args map[string]interface{}) (*mcp.ToolResult, error) {
 	internalToolType := strings.TrimPrefix(command, "internal:")
+	switch internalToolType {
+	case "execute_python_script":
+		return e.executePythonScript(ctx, args)
+	case "install_python_package":
+		return e.installPythonPackage(ctx, args)
+	}
 	e.logger.Warn("未知的内部工具",
 		zap.String("toolName", toolName),
 		zap.String("internalToolType", internalToolType),

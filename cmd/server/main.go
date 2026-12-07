@@ -26,7 +26,7 @@ import (
 func main() {
 	updateActivation := app.TakeUpdateActivation()
 	updateSessions := app.TakeUpdateSessionHandoff()
-	var configPath = flag.String("config", "config.yaml", "Path to the configuration file")
+	var configPath = flag.String("config", "", "Path to the configuration file (default: config.yaml next to the executable)")
 	var httpsBootstrap = flag.Bool("https", false, "Enable HTTPS for the main site; creates and reuses a local self-signed certificate when no cert/key is configured")
 	var httpBootstrap = flag.Bool("http", false, "Force plain HTTP for the main site, overriding TLS settings in the configuration file")
 	var resetAdminPassword = flag.Bool("reset-admin-password", false, "Interactively reset the built-in admin password and exit")
@@ -36,7 +36,27 @@ func main() {
 	updateRollback := flag.Bool("update-rollback", false, "Undo the last --update: back to the commit and binary kept before it")
 	flag.Parse()
 
-	if handled, code := updateCommandIfNeeded(strings.TrimSpace(*configPath), *checkUpdate, *applyUpdate, *updateRollback); handled {
+	// Resolve the configuration before anything reads relative paths. A
+	// portable install keeps config.yaml (and data/log/tmp) beside the exe;
+	// development runs from the repo keep using the launch directory.
+	rawConfig := strings.TrimSpace(*configPath)
+	if strings.HasPrefix(rawConfig, "-") {
+		fmt.Fprintf(os.Stderr, "Invalid -config path %q.\nIf HTTPS is also needed, use: ./cyberstrike-ai --https -config config.yaml (-config must be followed by a yaml file path).\n", rawConfig)
+		os.Exit(2)
+	}
+	cp, err := config.ResolveConfigPath(rawConfig)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Failed to resolve config path: %v\n", err)
+		os.Exit(2)
+	}
+	configDir := filepath.Dir(cp)
+	config.PreparePortableEnv(configDir)
+	if err := os.Chdir(configDir); err != nil {
+		fmt.Fprintf(os.Stderr, "Failed to enter config directory %q: %v\n", configDir, err)
+		os.Exit(2)
+	}
+
+	if handled, code := updateCommandIfNeeded(cp, *checkUpdate, *applyUpdate, *updateRollback); handled {
 		os.Exit(code)
 	}
 
@@ -60,14 +80,6 @@ func main() {
 	}
 
 	// 加载配置
-	cp := strings.TrimSpace(*configPath)
-	if cp == "" {
-		cp = "config.yaml"
-	}
-	if strings.HasPrefix(cp, "-") {
-		fmt.Fprintf(os.Stderr, "Invalid -config path %q.\nIf HTTPS is also needed, use: ./cyberstrike-ai --https -config config.yaml (-config must be followed by a yaml file path).\n", cp)
-		os.Exit(2)
-	}
 	localConfig, err := config.EnsureLocalConfig(cp)
 	if err != nil {
 		fmt.Printf("Failed to load config: %v\n", err)
@@ -147,7 +159,7 @@ func main() {
 		Disabled:      cfg.Log.DiagnosticDisabled,
 		RetentionDays: cfg.Log.DiagnosticRetentionDays,
 	})
-	defer log.Sync()
+	defer log.Close()
 
 	if err := configureProcessIsolation(cfg); err != nil {
 		log.Fatal("进程隔离初始化失败", "error", err)

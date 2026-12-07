@@ -1035,8 +1035,9 @@ type ProcessIsolationConfig struct {
 type SecurityConfig struct {
 	ProcessIsolation ProcessIsolationConfig `yaml:"process_isolation,omitempty" json:"process_isolation"`
 
-	Tools               []ToolConfig `yaml:"tools,omitempty"`                 // 向后兼容：支持在主配置文件中定义工具
-	ToolsDir            string       `yaml:"tools_dir,omitempty"`             // 工具配置文件目录（新方式）
+	Tools               []ToolConfig `yaml:"tools,omitempty"`     // 向后兼容：支持在主配置文件中定义工具
+	ToolsDir            string       `yaml:"tools_dir,omitempty"` // 工具配置文件目录（新方式）
+	PythonPath          string       `yaml:"python_path,omitempty" json:"python_path,omitempty"`
 	ToolDescriptionMode string       `yaml:"tool_description_mode,omitempty"` // 工具描述模式: "short" | "full"，默认 short
 }
 
@@ -1592,6 +1593,7 @@ func Load(path string) (*Config, error) {
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return nil, fmt.Errorf("解析配置文件失败: %w", err)
 	}
+	applyPortableDefaults(&cfg, path)
 	if err := cfg.Proxy.Validate(); err != nil {
 		return nil, err
 	}
@@ -1653,6 +1655,7 @@ func Load(path string) (*Config, error) {
 
 			// 展开所有 ${VAR} / ${VAR:-default} 环境变量引用
 			ExpandConfigEnv(&serverCfg)
+			normalizeExternalMCPPython(&serverCfg, cfg.Security.PythonPath)
 
 			cfg.ExternalMCP.Servers[name] = serverCfg
 		}

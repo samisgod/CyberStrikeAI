@@ -39,6 +39,21 @@
 
 将路径替换为实际路径后，Cursor 会启动该进程并通过 stdio 与 MCP 通信。
 
+Windows 便携目录推荐使用 `${CYBERSTRIKE_ROOT}`（`run.cmd` 会自动设置该环境变量）：
+
+```json
+{
+  "mcpServers": {
+    "reverse-shell": {
+      "command": "${CYBERSTRIKE_ROOT}/python/python.exe",
+      "args": ["${CYBERSTRIKE_ROOT}/mcp-servers/reverse_shell/mcp_reverse_shell.py"]
+    }
+  }
+}
+```
+
+如果是在 CyberStrikeAI 的「外部 MCP」页面填写，同样直接使用上述 `${CYBERSTRIKE_ROOT}` 形式；外部 MCP 配置会展开 `${VAR}`。
+
 ### VS Code（MCP 扩展）/ Claude Code / 其他客户端
 
 在对应客户端中配置为通过 **stdio** 启动：**command** 填 Python 可执行文件路径，**args** 填脚本路径（详见各服务 README）。配置位置依客户端而定（如 `.mcp.json`、`~/.claude.json` 或扩展设置），请查阅该客户端的 MCP 说明。
@@ -47,3 +62,4 @@
 
 - 基于 Python 的服务需 Python 3.10+。
 - 建议使用项目自带的 `venv`，例如 `venv/bin/python3` 配合 `mcp-servers/` 下脚本路径。
+- Windows 便携版直接使用 `python\python.exe`（无需 venv）；`run.cmd` 会设置 `CYBERSTRIKE_ROOT` 并把 `python\`、`python\Scripts\` 加入 PATH。

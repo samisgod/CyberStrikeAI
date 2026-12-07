@@ -16,7 +16,10 @@ args:
     args_raw = sys.argv[2] if len(sys.argv) > 2 else ""
     extra = sys.argv[3] if len(sys.argv) > 3 else ""
 
-    cmd = [script_path]
+    if script_path.lower().endswith(".py"):
+        cmd = [sys.executable, script_path]
+    else:
+        cmd = [script_path]
 
     if args_raw:
         parsed = []

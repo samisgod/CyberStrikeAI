@@ -14,6 +14,7 @@ func TestBranchSwitchForwardAndBackPreservesProtectedFiles(t *testing.T) {
 	mustGit(t, upstream, "init", "--initial-branch=main")
 	mustGit(t, upstream, "config", "user.name", "Test")
 	mustGit(t, upstream, "config", "user.email", "test@example.com")
+	mustGit(t, upstream, "config", "core.autocrlf", "false")
 	writeFile(t, filepath.Join(upstream, "app.txt"), "main-v1\n")
 	writeFile(t, filepath.Join(upstream, "roles", "default.yaml"), "upstream-v1\n")
 	mustGit(t, upstream, "add", ".")
@@ -35,6 +36,7 @@ func TestBranchSwitchForwardAndBackPreservesProtectedFiles(t *testing.T) {
 	// Clone main at v1 as install tree.
 	install := t.TempDir()
 	mustGit(t, install, "clone", "--branch", "main", upstream, ".")
+	mustGit(t, install, "config", "core.autocrlf", "false")
 	mustGit(t, install, "reset", "--hard", "HEAD~1")
 	writeFile(t, filepath.Join(install, "config.yaml"), "custom: true\n")
 	writeFile(t, filepath.Join(install, "roles", "default.yaml"), "operator-edited\n")

@@ -51,6 +51,9 @@ func TestExecutor_ExecuteInternalTool_UnknownTool(t *testing.T) {
 }
 
 func TestExecuteSystemCommand_BackgroundDoesNotBlockOnChildStdout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX shell background syntax")
+	}
 	executor, _ := setupTestExecutor(t)
 	// 子进程先向 stdout 写无换行字符再长时间 sleep；若与 echo $pid 共享管道且未重定向子进程 stdout，
 	// ReadString('\n') 会阻塞到子进程退出。后台包装须将子进程标准流与 PID 行分离。
@@ -80,6 +83,9 @@ func TestExecuteSystemCommand_BackgroundDoesNotBlockOnChildStdout(t *testing.T) 
 }
 
 func TestExecToolSoftWaitExposesPartialOutput(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX shell syntax")
+	}
 	executor, server := setupTestExecutor(t)
 	server.ConfigureToolWaitTimeoutSeconds(1)
 	mcp.RegisterExecutionControlTools(server, nil)
@@ -117,6 +123,9 @@ func TestExecToolSoftWaitExposesPartialOutput(t *testing.T) {
 }
 
 func TestExecuteSystemCommand_FailureFormat(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX shell syntax")
+	}
 	executor, _ := setupTestExecutor(t)
 	res, err := executor.executeSystemCommand(context.Background(), map[string]interface{}{
 		"command": "echo fail-msg >&2; exit 7",
@@ -138,6 +147,9 @@ func TestExecuteSystemCommand_FailureFormat(t *testing.T) {
 }
 
 func TestExecuteSystemCommand_OutputIsSourceLimited(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX shell syntax")
+	}
 	executor, _ := setupTestExecutor(t)
 	spillRoot := t.TempDir()
 	executor.SetToolOutputMaxBytes(200)
@@ -166,6 +178,9 @@ func TestExecuteSystemCommand_OutputIsSourceLimited(t *testing.T) {
 }
 
 func TestExecuteSystemCommand_StreamingOutputIsSourceLimited(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX shell syntax")
+	}
 	executor, _ := setupTestExecutor(t)
 	spillRoot := t.TempDir()
 	executor.SetToolOutputMaxBytes(200)

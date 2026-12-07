@@ -68,12 +68,16 @@ venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+# Portable Windows Python runtime (local distribution only; ~2.5 GB)
+/python/
 
 # Go
 /vendor/
 
 # Node / browser extension
 node_modules/
+# Portable Windows Node runtime (local distribution only)
+/node/
 /web/frontend/test-results/
 /web/frontend/playwright-report/
 
@@ -83,3 +87,6 @@ Thumbs.db
 desktop.ini
 .idea/
 .vscode/
+
+# Local agent workspace metadata
+.zcode/

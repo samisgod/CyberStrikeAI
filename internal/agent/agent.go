@@ -279,6 +279,9 @@ func (a *Agent) SystemInstruction() string {
 			}
 		}
 	}
+	if guidance := WindowsHostGuidance(); guidance != "" {
+		systemPrompt = strings.TrimSpace(systemPrompt) + "\n\n" + guidance
+	}
 	return systemPrompt
 }
 

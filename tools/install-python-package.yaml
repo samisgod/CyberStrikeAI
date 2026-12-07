@@ -1,85 +1,35 @@
 name: "install-python-package"
-command: "/bin/bash"
-args:
-  - "-c"
-  - |
-    set -euo pipefail
-
-    PACKAGE="$1"
-    ENV_NAME="${2:-default}"
-    ADDITIONAL_ARGS="${3:-}"
-
-    BASE_DIR="${HOME}/.cyberstrike/venvs"
-
-    detect_project_root() {
-      if [ -n "${CYBERSTRIKE_ROOT:-}" ] && [ -d "${CYBERSTRIKE_ROOT}" ]; then
-        printf '%s\n' "${CYBERSTRIKE_ROOT}"
-        return
-      fi
-      if command -v git >/dev/null 2>&1; then
-        local root_path
-        if root_path=$(git rev-parse --show-toplevel 2>/dev/null); then
-          printf '%s\n' "$root_path"
-          return
-        fi
-      fi
-      printf '%s\n' "$(pwd)"
-    }
-
-    resolve_env_dir() {
-      local requested="$1"
-      if [ -n "${VIRTUAL_ENV:-}" ] && { [ -z "$requested" ] || [ "$requested" = "default" ]; }; then
-        printf '%s\n' "$VIRTUAL_ENV"
-        return
-      fi
-      if [ -z "$requested" ] || [ "$requested" = "default" ]; then
-        local root
-        root="$(detect_project_root)"
-        printf '%s/venv\n' "$root"
-        return
-      fi
-      printf '%s/%s\n' "$BASE_DIR" "$requested"
-    }
-
-    ENV_DIR="$(resolve_env_dir "$ENV_NAME")"
-    mkdir -p "$(dirname "$ENV_DIR")"
-    if [ ! -d "$ENV_DIR" ]; then
-      python3 -m venv "$ENV_DIR"
-    fi
-
-    # shellcheck disable=SC1090
-    source "$ENV_DIR/bin/activate"
-
-    if [ -n "$ADDITIONAL_ARGS" ]; then
-      pip install "$PACKAGE" $ADDITIONAL_ARGS
-    else
-      pip install "$PACKAGE"
-    fi
-  - "_"
+command: "internal:install_python_package"
+# 内部工具：由 Go 直接调用便携 Python 的 pip，不经过 bash / venv 激活脚本。
 enabled: true
-short_description: "在指定虚拟环境中创建/激活并安装Python依赖"
+short_description: "向便携 Python 或指定虚拟环境安装 Python 依赖"
 description: |
-  在虚拟环境中安装Python包。
+  安装 Python 包。
+
+  **运行环境：**
+  - 默认安装到程序目录下的便携 Python（`python\python.exe`）
+  - `env_name` 非 `default` 时，安装到 `data\python-envs\<env_name>` 对应的 venv
 
   **主要功能：**
-  - 安装Python包
-  - 虚拟环境支持
-  - 依赖管理
+  - 安装 Python 包
+  - 可选独立虚拟环境
+  - 支持追加 pip 参数
 
   **使用场景：**
   - 环境配置
   - 依赖安装
   - 工具安装
+
 parameters:
   - name: "package"
     type: "string"
-    description: "要安装的Python包名"
+    description: "要安装的 Python 包名"
     required: true
     position: 0
     format: "positional"
   - name: "env_name"
     type: "string"
-    description: "虚拟环境名称（默认default）"
+    description: "虚拟环境名称（默认 default = 安装到便携 Python）"
     required: false
     default: "default"
     position: 1
@@ -87,15 +37,8 @@ parameters:
   - name: "additional_args"
     type: "string"
     description: |
-      额外的install-python-package参数。用于传递未在参数列表中定义的install-python-package选项。
-
-      **示例值：**
-      - 根据工具特性添加常用参数示例
-
-      **注意事项：**
-      - 多个参数用空格分隔
-      - 确保参数格式正确，避免命令注入
-      - 此参数会直接追加到命令末尾
+      追加给 pip 的参数（空格分隔，支持单双引号）。
+      示例：`--upgrade`、`--index-url https://...`
     required: false
     format: "positional"
     default: ""

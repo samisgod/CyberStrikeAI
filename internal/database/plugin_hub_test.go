@@ -13,7 +13,7 @@ import (
 
 func TestPluginSchemaReconcilesExistingDatabase(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "upgrade.db")
-	raw, err := sql.Open("sqlite3", path)
+	raw, err := sql.Open("sqlite", path)
 	if err != nil {
 		t.Fatal(err)
 	}

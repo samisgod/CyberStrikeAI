@@ -58,6 +58,8 @@ CyberStrikeAI 是基于 **Go + Pi** 构建的开源网络安全智能体工作�
 
 运行前还需准备支持工具调用（Tool Calling）的模型渠道，以及任务实际所需的本地安全工具或外部 MCP 服务。仓库内置工具配方，但**不会自动安装所有第三方安全工具**。`run.sh` 默认使用国内临时镜像加速 Go 与 pip 依赖下载，也可通过环境变量 `GOPROXY`、`PIP_INDEX_URL` 自定义。
 
+> **Windows 原生便携运行（不使用 WSL）**：见 [WINDOWS.md](WINDOWS.md)。便携目录内已包含 `python\` 与 `node\`，执行 `build-windows.cmd` 后运行 `run.cmd --http`；`config.yaml`、`data\`、`log\` 等均位于程序目录，不需要系统安装 Python venv 或 C 编译器。
+
 ### 2. 获取源码并启动
 
 以下命令适用于 macOS / Linux 的 Bash 环境：

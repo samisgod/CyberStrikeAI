@@ -19,6 +19,7 @@ func TestDiagnosticFiltering(t *testing.T) {
 			root := t.TempDir()
 			dir := filepath.Join(root, "log")
 			log := New(level, filepath.Join(root, "primary.log"), DiagnosticOptions{Dir: dir})
+			defer log.Close()
 			log.Debug("debug")
 			log.Info("info")
 			if _, err := os.Stat(dir); !os.IsNotExist(err) {
@@ -112,6 +113,7 @@ func TestDiagnosticWriteFailureKeepsPrimaryOutput(t *testing.T) {
 	root := t.TempDir()
 	primary := filepath.Join(root, "primary.log")
 	log := New("info", primary, DiagnosticOptions{Dir: filepath.Join(primary, "invalid")})
+	defer log.Close()
 	log.Error("still visible")
 	data, err := os.ReadFile(primary)
 	if err != nil || !strings.Contains(string(data), "still visible") {

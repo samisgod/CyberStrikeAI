@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
 	"go.uber.org/zap"
+	_ "modernc.org/sqlite"
 )
 
 const (
@@ -30,7 +30,7 @@ func sqliteOpenDSN(path string) string {
 	// Reserve the writer at Begin, before read-modify-write transactions take a
 	// snapshot. DEFERRED upgrades may fail immediately without busy_timeout.
 	// Let SQLite wait once; retrying after each timeout multiplies lock latency.
-	return fmt.Sprintf("%s?_journal_mode=WAL&_foreign_keys=1&_busy_timeout=%d&_synchronous=NORMAL&_txlock=immediate", path, sqliteBusyTimeoutMS)
+	return fmt.Sprintf("%s?_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)&_txlock=immediate&_time_format=sqlite", path, sqliteBusyTimeoutMS)
 }
 
 // configureDBPool 设置 SQLite 连接池，保留少量连接给 WAL 并发读。
@@ -133,7 +133,7 @@ func (db *DB) runPassiveCheckpoint(trigger string) {
 
 // NewDB 创建数据库连接
 func NewDB(dbPath string, logger *zap.Logger) (*DB, error) {
-	db, err := sql.Open("sqlite3", sqliteOpenDSN(dbPath))
+	db, err := sql.Open("sqlite", sqliteOpenDSN(dbPath))
 	if err != nil {
 		return nil, fmt.Errorf("打开数据库失败: %w", err)
 	}
@@ -242,7 +242,7 @@ func (db *DB) initTables() error {
 
 // NewKnowledgeDB 创建知识库数据库连接（只包含知识库相关的表）
 func NewKnowledgeDB(dbPath string, logger *zap.Logger) (*DB, error) {
-	sqlDB, err := sql.Open("sqlite3", sqliteOpenDSN(dbPath))
+	sqlDB, err := sql.Open("sqlite", sqliteOpenDSN(dbPath))
 	if err != nil {
 		return nil, fmt.Errorf("打开知识库数据库失败: %w", err)
 	}
