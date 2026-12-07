@@ -63,7 +63,7 @@ func runShellInBackground(ctx context.Context, command string, w *shellStreamWri
 	if IsBackgroundShellCommand(command) {
 		command = strings.TrimSpace(strings.TrimSuffix(command, "&"))
 	}
-	command = RewritePython3Command(command)
+	command = RewritePythonCommand(command)
 	session, err := StartManagedBackground(ctx, DefaultShellName(), command, "")
 	if err != nil {
 		_ = w.Send(nil, err)
@@ -94,7 +94,7 @@ func streamShellForeground(ctx context.Context, command string, w *shellStreamWr
 	defer w.Close()
 
 	command = PrepareShellCommandForExecute(command)
-	command = RewritePython3Command(command)
+	command = RewritePythonCommand(command)
 	cmd := NewShellCommandContext(ctx, DefaultShellName(), command, "")
 	applyDefaultTerminalEnv(cmd)
 	attachNonInteractiveStdin(cmd)

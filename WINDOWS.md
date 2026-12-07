@@ -70,9 +70,15 @@ E:\CyberStrikeAI\cyberstrike-ai.exe --http
 
 - 默认直接使用 `python\python.exe`，不创建 venv；
 - `security.python_path` 留空时自动检测 `python\python.exe`；也可在 `config.yaml` 中显式指定；
-- 所有 `command: python3` 的工具配方在 Windows 下由 Go 直接映射到 `python\python.exe`，不会调用系统 `python3`；
-- Agent 的 `exec` / `execute` 和终端 API 中的裸 `python3` 也会被自动改写为便携解释器，避免触发 Microsoft Store；
-- 不要手动运行 `python3`：Windows 上它常是 Microsoft Store 的应用执行别名；请使用 `python` 或绝对路径 `python\python.exe`；
+- 运行时根目录按 **config.yaml 所在目录 → cyberstrike-ai.exe 所在目录 → 当前工作目录** 的顺序查找，因此 `-config` 指向数据目录时仍能使用 exe 旁的 `python\`；
+- 所有 `command: python3` / `command: python` 的工具配方在 Windows 下由 Go 直接映射到便携 `python.exe`，不会调用系统解释器；
+- Agent 的 `exec` / `execute`、Pi 本机工具和终端 API 会做两重保障：
+  1. 命令首位的 `python`、`python3`、`python.exe`、`python3.x`、`py -3` / `py -3.x` 会被改写为便携解释器的绝对路径；
+  2. 每个子进程启动时都会把 `python\`、`python\Scripts\`、`node\` 重新前置到 PATH，嵌套脚本、Makefile、子进程里的 `python` 也不会落到系统 Python。
+- 启动时会自动在 `python\` 下创建 `python3.exe` 别名（硬链接，失败时复制），任何未被改写的 `python3` 调用也能命中便携解释器；
+- 显式激活虚拟环境的命令（包含 `activate`、`VIRTUAL_ENV` 或 `python-envs`）不会被改写，venv 中的 `python` / `pip` 仍然优先；
+- 启动日志会打印 `便携 Python 已启用` 及实际路径；如果没有找到，会打印告警，此时 shell 中的 `python` 才会回退到系统 PATH；
+- 不要通过系统绝对路径调用 Python（如 `C:\Users\...\Python312\python.exe`），也不要用 `py -2`；
 - 内置工具：
   - `execute-python-script`：在便携 Python / 指定 venv 中执行脚本；
   - `install-python-package`：向便携 Python / 指定 venv 安装包；
@@ -121,6 +127,7 @@ python\python.exe -m pip install <package>
 - **启动提示 `go-sqlite3 requires cgo`**：说明用的是旧二进制，重新执行 `build-windows.cmd`；
 - **Pi 启动失败**：确认 `node\node.exe --version` >= 22.19，且 `runtime\pi\.builds` 存在；
 - **Python 工具找不到模块**：用 `python\python.exe -m pip install <package>` 安装，或复用内置包；
+- **确认实际使用的解释器**：查看启动日志的 `便携 Python 已启用` 路径；在 Agent 中执行 `python -c "import sys;print(sys.executable)"` 应输出便携目录下的 `python.exe`；
 - **端口被占用/防火墙**：检查 `config.yaml` 的 `server.host`/`server.port`，首次监听时允许 Windows 防火墙；
 - **中文乱码**：程序会为 Python 子进程设置 UTF-8；cmd 内置命令仍受系统代码页影响；
 - **路径过长**：建议启用 Windows 长路径支持（`LongPathsEnabled=1`），尤其是 `runtime\pi\.builds\...\node_modules`。

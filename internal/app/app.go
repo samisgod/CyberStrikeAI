@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -184,6 +185,15 @@ func New(cfg *config.Config, log *logger.Logger, configPath, updateActivation st
 	// 创建安全工具执行器
 	executor := security.NewExecutor(&cfg.Security, mcpServer, log.Logger)
 	executor.SetPortableRoot(filepath.Dir(configPath))
+	python := strings.TrimSpace(cfg.Security.PythonPath)
+	if python == "" {
+		python = security.BundledPythonCommand()
+	}
+	if python != "" {
+		log.Logger.Info("便携 Python 已启用", zap.String("python", python))
+	} else if runtime.GOOS == "windows" {
+		log.Logger.Warn("未找到便携 Python（python\\python.exe）；agent 的 python 命令将回退到系统 PATH")
+	}
 	executor.SetProxyConfig(cfg.Proxy)
 	executor.SetShellNoOutputTimeoutSeconds(cfg.Agent.ShellNoOutputTimeoutSeconds)
 	executor.SetToolOutputMaxBytes(cfg.MultiAgent.Runtime.ReductionMaxLengthForTruncEffective())

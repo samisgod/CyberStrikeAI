@@ -161,6 +161,11 @@ func (e *Executor) basePython() (string, error) {
 		}
 	}
 	if python == "" {
+		if bundled := BundledPythonCommand(); bundled != "" {
+			python = bundled
+		}
+	}
+	if python == "" {
 		if runtime.GOOS == "windows" {
 			// Never fall back to python3: on Windows it is often the
 			// Microsoft Store app-execution alias, not an interpreter.

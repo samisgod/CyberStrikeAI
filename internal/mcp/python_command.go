@@ -5,9 +5,13 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"cyberstrike-ai/internal/config"
 )
 
-// normalizePythonCommand avoids the Microsoft Store python3 alias on Windows.
+// normalizePythonCommand makes sure external MCP servers use the portable
+// interpreter instead of a machine-wide python. It never returns "python3" on
+// Windows: that name often resolves to the Microsoft Store app-execution alias.
 // External MCP configs can be added at runtime through the API, bypassing
 // config.Load normalization, so this is the last line of defense.
 func normalizePythonCommand(command string) string {
@@ -15,13 +19,13 @@ func normalizePythonCommand(command string) string {
 		return command
 	}
 	base := strings.ToLower(filepath.Base(strings.TrimSpace(command)))
-	if base != "python3" && base != "python3.exe" {
+	switch base {
+	case "python", "python.exe", "python3", "python3.exe":
+	default:
 		return command
 	}
-	if path := strings.TrimSpace(os.Getenv("CYBERSTRIKE_PYTHON")); path != "" {
-		if st, err := os.Stat(path); err == nil && !st.IsDir() {
-			return path
-		}
+	if path := config.PortablePythonPath(); path != "" {
+		return path
 	}
 	for _, dir := range []string{cwdDir(), executableDir()} {
 		if dir == "" {
@@ -32,7 +36,10 @@ func normalizePythonCommand(command string) string {
 			return candidate
 		}
 	}
-	return "python"
+	if base == "python3" || base == "python3.exe" {
+		return "python"
+	}
+	return command
 }
 
 func cwdDir() string {

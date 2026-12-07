@@ -882,7 +882,7 @@ func (e *Executor) executeSystemCommand(ctx context.Context, args map[string]int
 	)
 
 	command = PrepareShellCommandForExecute(command)
-	command = RewritePython3Command(command)
+	command = RewritePythonCommand(command)
 
 	// 获取shell类型（可选，默认使用平台 shell）
 	shell := DefaultShellName()
@@ -1331,6 +1331,7 @@ func applyDefaultTerminalEnv(cmd *exec.Cmd) {
 	if cmd.Env == nil {
 		cmd.Env = os.Environ()
 	}
+	ApplyPortableRuntimeEnv(cmd)
 	if runtime.GOOS == "windows" {
 		// POSIX terminal variables confuse Windows tools; keep Python output
 		// deterministic instead.

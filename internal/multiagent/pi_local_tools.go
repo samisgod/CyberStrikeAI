@@ -184,7 +184,7 @@ func (r *piRun) executePiLocal(ctx context.Context, call agentruntime.ToolCall) 
 			registry.RegisterActiveAgentExecute(r.conversationID, cancel)
 			defer registry.UnregisterActiveAgentExecute(r.conversationID)
 		}
-		command := security.RewritePython3Command(arg("command"))
+		command := security.RewritePythonCommand(arg("command"))
 		cmd := security.NewShellCommandContext(execCtx, "", command, arg("cwd"))
 		security.ConfigureShellCmdForAgentExecute(cmd)
 		output := &piBoundedOutput{}

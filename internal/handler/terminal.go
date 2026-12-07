@@ -79,7 +79,7 @@ func (h *TerminalHandler) RunCommand(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "命令过长"})
 		return
 	}
-	cmdStr = security.RewritePython3Command(cmdStr)
+	cmdStr = security.RewritePythonCommand(cmdStr)
 
 	shell := req.Shell
 	if shell == "" {
@@ -95,6 +95,7 @@ func (h *TerminalHandler) RunCommand(c *gin.Context) {
 
 	var cmd *exec.Cmd
 	cmd = security.NewShellCommandContext(ctx, shell, cmdStr, "")
+	security.ApplyPortableRuntimeEnv(cmd)
 	if runtime.GOOS != "windows" {
 		// 无 TTY 时设置 COLUMNS/TERM，使 ping 等工具的 usage 排版与真实终端一致
 		cmd.Env = append(os.Environ(), "COLUMNS=256", "LINES=40", "TERM=xterm-256color")
@@ -203,7 +204,7 @@ func (h *TerminalHandler) RunCommandStream(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "命令过长"})
 		return
 	}
-	cmdStr = security.RewritePython3Command(cmdStr)
+	cmdStr = security.RewritePythonCommand(cmdStr)
 	shell := req.Shell
 	if shell == "" {
 		if runtime.GOOS == "windows" {
@@ -217,6 +218,7 @@ func (h *TerminalHandler) RunCommandStream(c *gin.Context) {
 
 	var cmd *exec.Cmd
 	cmd = security.NewShellCommandContext(ctx, shell, cmdStr, "")
+	security.ApplyPortableRuntimeEnv(cmd)
 	if runtime.GOOS != "windows" {
 		cmd.Env = append(os.Environ(), "COLUMNS=256", "LINES=40", "TERM=xterm-256color")
 	}

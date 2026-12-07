@@ -123,6 +123,81 @@ func TestExecToolRewritesPython3ToBundledPython(t *testing.T) {
 	}
 }
 
+// TestExecToolPrefersBundledPythonOverPathShim puts fake python launchers ahead
+// of the bundled runtime on PATH. Every launcher form the model may emit must
+// still run the bundled interpreter.
+func TestExecToolPrefersBundledPythonOverPathShim(t *testing.T) {
+	python := repoPythonPath(t)
+	shim := t.TempDir()
+	for _, name := range []string{"python.bat", "python3.bat", "py.bat"} {
+		body := "@echo off\r\necho system-python\r\n"
+		if err := os.WriteFile(filepath.Join(shim, name), []byte(body), 0o600); err != nil {
+			t.Fatalf("write shim %s: %v", name, err)
+		}
+	}
+	t.Setenv("PATH", shim+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("CYBERSTRIKE_PYTHON", python)
+
+	executor, _ := setupTestExecutor(t)
+	for _, command := range []string{
+		`python -c "import sys;print(sys.executable)"`,
+		`python3 -c "import sys;print(sys.executable)"`,
+		`py -3 -c "import sys;print(sys.executable)"`,
+		`cmd /d /c python -c "import sys;print(sys.executable)"`,
+	} {
+		res, err := executor.ExecuteTool(context.Background(), "exec", map[string]interface{}{"command": command})
+		if err != nil {
+			t.Fatalf("ExecuteTool(%q): %v", command, err)
+		}
+		if res == nil || res.IsError {
+			t.Fatalf("ExecuteTool(%q) returned %#v", command, res)
+		}
+		text := res.Content[0].Text
+		if strings.Contains(text, "system-python") {
+			t.Fatalf("command used the PATH shim: %q => %q", command, text)
+		}
+		if !strings.Contains(strings.ToLower(text), strings.ToLower(python)) {
+			t.Fatalf("command did not run the bundled interpreter: %q => %q", command, text)
+		}
+	}
+}
+
+// TestExecToolChildShellSeesBundledPythonOnPath checks the nested case: a
+// script/batch calls bare `python` itself, so command rewriting cannot help.
+// The child environment must already have the bundled runtime first on PATH.
+func TestExecToolChildShellSeesBundledPythonOnPath(t *testing.T) {
+	python := repoPythonPath(t)
+	shim := t.TempDir()
+	if err := os.WriteFile(filepath.Join(shim, "python.bat"), []byte("@echo off\r\necho system-python\r\n"), 0o600); err != nil {
+		t.Fatalf("write shim: %v", err)
+	}
+	runner := filepath.Join(shim, "runner.bat")
+	body := "@echo off\r\npython -c \"import sys;print(sys.executable)\"\r\n"
+	if err := os.WriteFile(runner, []byte(body), 0o600); err != nil {
+		t.Fatalf("write runner: %v", err)
+	}
+	t.Setenv("PATH", shim+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("CYBERSTRIKE_PYTHON", python)
+
+	executor, _ := setupTestExecutor(t)
+	res, err := executor.ExecuteTool(context.Background(), "exec", map[string]interface{}{
+		"command": `"` + runner + `"`,
+	})
+	if err != nil {
+		t.Fatalf("ExecuteTool: %v", err)
+	}
+	if res == nil || res.IsError {
+		t.Fatalf("unexpected result: %#v", res)
+	}
+	text := res.Content[0].Text
+	if strings.Contains(text, "system-python") {
+		t.Fatalf("nested python used the PATH shim: %q", text)
+	}
+	if !strings.Contains(strings.ToLower(text), strings.ToLower(python)) {
+		t.Fatalf("nested python did not use the bundled interpreter: %q", text)
+	}
+}
+
 func TestInstallPythonPackageInternalTool(t *testing.T) {
 	python := repoPythonPath(t)
 	executor, _ := setupTestExecutor(t)
