@@ -429,9 +429,15 @@ func New(cfg *config.Config, log *logger.Logger, configPath, updateActivation st
 	// （见 handler.chatUploadsRootDirName 与 app/c2_lifecycle.go 的 c2.NewManager）。
 	chatUploadsRoot := "chat_uploads"
 	c2Root := filepath.Join("tmp", "c2")
+	workflowCheckpointsRoot := filepath.Join(filepath.Dir(dbPath), "workflow-checkpoints")
+	knowledgeCleanupPath := ""
+	if cfg.Knowledge.Enabled {
+		knowledgeCleanupPath = cfg.Database.KnowledgeDBPath
+	}
 	// 让 DeleteConversation 一并删除上传附件：其 chat_upload_artifacts 行已由
 	// ON DELETE CASCADE 清除，此前磁盘文件会永久残留。
 	db.SetChatUploadsDir(chatUploadsRoot)
+	db.SetProjectCleanupStores(knowledgeCleanupPath, c2Root, workflowCheckpointsRoot)
 	storageCleaner := storage.NewCleaner(storage.Options{
 		Config: cfg,
 		Paths: storage.Paths{
@@ -441,7 +447,7 @@ func New(cfg *config.Config, log *logger.Logger, configPath, updateActivation st
 			Plantask:             plantaskBase,
 			C2:                   c2Root,
 			ChatUploads:          chatUploadsRoot,
-			WorkflowCheckpoints:  filepath.Join(filepath.Dir(dbPath), "workflow-checkpoints"),
+			WorkflowCheckpoints:  workflowCheckpointsRoot,
 			DiagnosticLogs:       diagnosticLogDir,
 		},
 		Activity: db,
@@ -491,6 +497,8 @@ func New(cfg *config.Config, log *logger.Logger, configPath, updateActivation st
 	vulnerabilityHandler.SetTaskStateProvider(agentHandler)
 	assetHandler := handler.NewAssetHandler(db, log.Logger)
 	projectHandler := handler.NewProjectHandler(db, log.Logger)
+	projectHandler.SetDeletionRuntime(agentHandler)
+	projectHandler.SetAudit(auditSvc)
 	rbacHandler := handler.NewRBACHandler(db, log.Logger)
 	rbacHandler.SetAudit(auditSvc)
 	rbacHandler.SetAuthManager(authManager)
@@ -541,6 +549,7 @@ func New(cfg *config.Config, log *logger.Logger, configPath, updateActivation st
 	}
 	c2Handler := handler.NewC2Handler(c2Manager, log.Logger)
 	c2Handler.SetAudit(auditSvc)
+	projectHandler.SetDeletionC2(c2Handler)
 
 	// 创建OpenAPI处理器
 	conversationHandler := handler.NewConversationHandler(db, log.Logger)
