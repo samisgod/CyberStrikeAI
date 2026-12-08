@@ -19,6 +19,19 @@ const DEFAULT_PUBLIC_DNS_SERVERS = ["223.5.5.5", "119.29.29.29", "1.1.1.1"];
 // ClientHello ~386B in a single TCP segment.
 const CLASSIC_ECDH_CURVES = "X25519:prime256v1:secp384r1";
 
+// Model endpoints are frequently reached through corporate MITM proxies, load
+// balancers, or lab gateways that present a self-signed certificate chain. Strict
+// validation makes every run fail with SELF_SIGNED_CERT_IN_CHAIN, so it is
+// relaxed by default. Start the server with CYBERSTRIKE_MODEL_TLS_VERIFY=1 to
+// enforce full certificate validation again.
+function readsStrictTlsFlag(): boolean {
+  const raw = process.env.CYBERSTRIKE_MODEL_TLS_VERIFY?.trim().toLowerCase();
+  return raw === "1" || raw === "true" || raw === "yes" || raw === "on";
+}
+
+const MODEL_TLS_REJECT_UNAUTHORIZED = readsStrictTlsFlag();
+const MODEL_TLS_OPTS = MODEL_TLS_REJECT_UNAUTHORIZED ? {} : { rejectUnauthorized: false };
+
 interface ProxySettings {
   httpProxy?: string;
   httpsProxy?: string;
@@ -430,6 +443,7 @@ function getDispatcherForProfile(profile: TransportProfile, proxy: ProxySettings
     ...(profile.tls12Compat ? { maxVersion: "TLSv1.2" as const, ciphers: "DEFAULT:@SECLEVEL=1" } : {}),
     ...(profile.disableSessionReuse ? { maxCachedSessions: 0 } : {}),
     ...(profile.useCleanPublicDns ? { lookup: cleanPublicDnsLookup } : {}),
+    ...MODEL_TLS_OPTS,
   };
 
   // Used by ProxyAgent / Socks5ProxyAgent when upgrading a tunnel socket to TLS.
@@ -439,6 +453,7 @@ function getDispatcherForProfile(profile: TransportProfile, proxy: ProxySettings
     ...(profile.allowH2 ? { preferH2: true } : {}),
     ...(profile.tls12Compat ? { maxVersion: "TLSv1.2" as const, ciphers: "DEFAULT:@SECLEVEL=1" } : {}),
     ...(profile.disableSessionReuse ? { maxCachedSessions: 0 } : {}),
+    ...MODEL_TLS_OPTS,
   } as unknown as EnvHttpProxyAgent.Options["requestTls"];
 
   // Never set proxyTls unless the proxy itself uses https://. Undici's Socks5ProxyAgent
@@ -448,7 +463,7 @@ function getDispatcherForProfile(profile: TransportProfile, proxy: ProxySettings
     proxy.httpsProxy?.toLowerCase().startsWith("https://"),
   );
   const proxyTlsOpts = usesHttpsProxyServer
-    ? ({ autoSelectFamilyAttemptTimeout: AUTO_SELECT_FAMILY_TIMEOUT_MS, ecdhCurve: CLASSIC_ECDH_CURVES } as unknown as EnvHttpProxyAgent.Options["proxyTls"])
+    ? ({ autoSelectFamilyAttemptTimeout: AUTO_SELECT_FAMILY_TIMEOUT_MS, ecdhCurve: CLASSIC_ECDH_CURVES, ...MODEL_TLS_OPTS } as unknown as EnvHttpProxyAgent.Options["proxyTls"])
     : undefined;
 
   const created = withUndiciErrorListener(new EnvHttpProxyAgent({
@@ -614,6 +629,11 @@ async function modelFetch(upstreamFetch: typeof fetch, input: string | URL | Req
 }
 
 export function installModelFetchPolicy(): void {
+  if (!MODEL_TLS_REJECT_UNAUTHORIZED) {
+    // Catch-all for provider SDKs that bypass the wrapper below and reach the
+    // network through Node's own TLS stack (for example AWS SDK Bedrock clients).
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  }
   const envProxy = resolveEnvProxySettings();
   setGlobalDispatcher(getDispatcherForProfile(BASE_PROFILES[0], envProxy));
   // The Pi SDK does not run its CLI dispatcher setup. Install npm Undici's

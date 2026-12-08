@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/url"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -42,9 +42,13 @@ func (plan *projectCleanup) add(root string, directories, files []string) error 
 		return nil
 	}
 	for _, paths := range [][]string{directories, files} {
-		for _, path := range paths {
-			if !filepath.IsLocal(path) || path == "." || filepath.Clean(path) != path {
-				return fmt.Errorf("invalid project cleanup path %q", path)
+		for _, p := range paths {
+			// Manifests may store either separator (upload artifacts keep forward
+			// slashes), so validate in slash form. filepath.Clean alone rewrites
+			// separators on Windows and would reject otherwise-clean paths.
+			slashed := filepath.ToSlash(p)
+			if !filepath.IsLocal(p) || p == "." || pathpkg.Clean(slashed) != slashed {
+				return fmt.Errorf("invalid project cleanup path %q", p)
 			}
 		}
 	}
@@ -330,8 +334,7 @@ func (plan projectCleanup) run() error {
 	} else if err != nil {
 		return err
 	}
-	u := url.URL{Scheme: "file", Path: plan.KnowledgeDB, RawQuery: "mode=rw&_busy_timeout=5000"}
-	conn, err := sql.Open("sqlite3", u.String())
+	conn, err := sql.Open("sqlite", sqliteOpenDSN(plan.KnowledgeDB))
 	if err != nil {
 		return err
 	}
